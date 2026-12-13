@@ -27,6 +27,10 @@ cd() {
   esac
 }
 
+if (( ! $+commands[fd] && $+commands[fdfind] )); then
+  alias fd='fdfind'
+fi
+
 alias md='mkdir -p'
 
 
@@ -60,3 +64,7 @@ rd() {
     return 1
   }
 }
+
+if [[ -o interactive ]] && (( $+commands[zoxide] )); then
+  eval "$(command zoxide init zsh)"
+fi

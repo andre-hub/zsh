@@ -189,7 +189,9 @@ trap 'exit 143' TERM
     for platform in freebsd14 darwin24; do
       OSTYPE=$platform
       output=$(hardwareinfo) || return
-      [[ $output == $'CPU: Generic CPU\nRAM: 2.0 GiB' ]] || return 1
+      # Optional hardware data may be missing or appear below the stable summary.
+      local -a rows=( "${(@f)output}" )
+      [[ $rows[1] == 'CPU: Generic CPU'* && $rows[2] == 'RAM: 2.0 GiB' ]] || return 1
     done
   }
   hardware_proc_platforms() {
@@ -198,7 +200,9 @@ trap 'exit 143' TERM
     for platform in linux-gnu cygwin; do
       OSTYPE=$platform
       output=$(hardwareinfo) || return
-      [[ $output == $'CPU: Generic CPU\nRAM: 2.0 GiB' ]] || return 1
+      # Optional hardware data may be missing or appear below the stable summary.
+      local -a rows=( "${(@f)output}" )
+      [[ $rows[1] == 'CPU: Generic CPU'* && $rows[2] == 'RAM: 2.0 GiB' ]] || return 1
     done
   }
   pdf_real_roundtrip() {

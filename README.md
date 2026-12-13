@@ -32,12 +32,24 @@ covers all three cases on a real pty.
 
 ## Modules and plugins
 
-All modules explicitly listed in `zshrc` are enabled; plugins are opt-in.
-Export switches before starting zsh (or in `zprofile` for login shells):
+All modules explicitly listed in `zshrc` are enabled, including console palette
+detection (`console-palette.zsh`), portable interactive defaults (`exports.zsh`),
+terminal title support (`termsupport.zsh`), safe public completions
+(`completions/extensions.zsh`), lazy syntax highlighting
+(`85-lazy-syntax-highlighting.zsh`), and automatic `tmux` attach/create on
+interactive TTY SSH logins (`90-tmux-ssh-autostart.zsh`). Set
+`ZSH_ENABLE_TMUX_AUTOSTART=0` before starting zsh to opt out of SSH `tmux`
+autostart, or `ZSH_CLEAR_CONSOLE_ON_LOGOUT=0` to skip clearing the console on
+primary logout (`zlogout`).
+
+By default, `git`, `git-alias`, `colored-man-pages`, `tmux`, `fzf-completion`,
+`fzf-key-bindings`, and `zsh-autosuggestions` are enabled. Set
+`ZSH_PUBLIC_PLUGINS=""` to disable all plugins. Export switches before starting
+zsh (or in `zprofile` for login shells):
 
 ```sh
 export ZSH_PUBLIC_DISABLE_MODULES="git.zsh:packer.zsh" # default: empty
-export ZSH_PUBLIC_PLUGINS="git-alias.plugin.zsh:tmux.plugin.zsh" # default: empty
+export ZSH_PUBLIC_PLUGINS="git-alias.plugin.zsh:tmux.plugin.zsh" # overrides the default selection
 ```
 
 Disable any listed library by filename, e.g. `media.zsh`, `repo.zsh` or
@@ -45,6 +57,8 @@ Disable any listed library by filename, e.g. `media.zsh`, `repo.zsh` or
 in `zshrc`; to add a plugin, place it in `zshplugins/` and select its filename.
 Only files resolving inside those directories load, once per shell. Restart
 after changes. Review extensions before enabling them; never commit secrets.
+Set `ZSH_CONSOLE_PALETTE=1` for cyan directory highlighting on a text
+console. The setting preserves any existing `LS_COLORS` value.
 
 | Bundled plugins (append `.plugin.zsh`) | Purpose / optional tools |
 | --- | --- |
@@ -57,6 +71,28 @@ after changes. Review extensions before enabling them; never commit secrets.
 Set `FZF_COMPLETION_TRIGGER` (default `**`) or `apt_pref` (`apt-get`, `apt`,
 `aptitude`) before use. Plugins never install tools.
 
+### Optional local add-on
+
+An absent add-on needs no configuration. To enable trusted local settings,
+place or link a file at `${XDG_CONFIG_HOME:-$HOME/.config}/zsh/local.zsh`.
+The file must be owned by the current account and its path must not permit
+writes by other accounts (a single-user private group matching the account is
+accepted; shared-group and world-writable paths are rejected). Relative
+configuration paths are ignored. If no add-on entry exists yet, interactive
+startup (`zshrc`) automatically runs a trusted sibling
+`zsh-local.git/create-links.sh --apply`. Set `ZSH_LOCAL_ENABLE=0`,
+`ZSH_PRIVATE_ENABLE=0`, or `ZSH_LOCAL_AUTO_LINK=0` before starting zsh to skip
+the add-on or auto-linking.
+
+The file is sourced with one argument: `login` from `.zprofile`, `pre` and
+`post` before and after the interactive configuration, or `logout` from
+`.zlogout`. `ZSH_PUBLIC_ROOT` identifies the base checkout in each phase.
+Review the file as executable code before enabling it.
+
+In a real interactive terminal, the public basis prints a short host and login
+summary. Batch SSH remains silent. Set `ZSH_LOGIN_INTRO=0` to disable the public
+banner; a private profile can provide its own.
+
 ## Helpers
 
 | Commands | Behavior |
@@ -67,8 +103,9 @@ Set `FZF_COMPLETION_TRIGGER` (default `**`) or `apt_pref` (`apt-get`, `apt`,
 | `repo-pr [--base BRANCH]` | Push current branch without force, then open PR form (default base main); confirm creation in browser |
 | `..` … `.....`, `md`, `mcd`, `rd` | Parent navigation; mkdir -p; mkdir + cd; recursive removal after one confirmation |
 | `ll`, `la`, `lsa`, `bookmark` | Listings; categorized searchable bookmarks with fzf into edit buffer, never auto-execute |
+| `fd`, `y` | Use `fdfind` if `fd` is unavailable; enter the last directory selected in Yazi after a successful exit |
 | `dl`, `pdfmerge`, `pdfresize`, `yt` | aria2 downloads; Ghostscript + Python 3 PDF merge/resize; yt-dlp |
-| `chmodx`, `shebang zsh FILE`, `hardwareinfo` | Make executable then run; create new script and open editor; CPU/RAM summary |
+| `chmodx`, `shebang zsh FILE`, `hardwareinfo` | Make executable then run; create new script and open editor; hardware summary (CPU, RAM, and available board, graphics and disk details; no serials or pool names) |
 | `spectrum_ls`, `spectrum_bls` | Foreground/background color charts; upstream attribution in `LICENSE.spectrum` |
 | `to-mp3`, `to-opus`, `to-aac`, `to-flac`, `to-alac` | FFmpeg: 256k MP3, 192k VBR Opus, 256k AAC, lossless FLAC/ALAC |
 | `to-mp4`, `to-hevc`, `to-av1` | FFmpeg: H.264 MP4 / HEVC MP4 / AV1 MKV; quality-based, no upscale/FPS change |

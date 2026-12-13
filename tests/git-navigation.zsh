@@ -28,10 +28,16 @@ expect_aliases() {
   [[ $aliases[g] == git && $aliases[gco] == 'git commit' &&
      $aliases[gfe] == 'git fetch --all --tags --prune' &&
      $aliases[gps] == 'git push' && $aliases[gpl] == 'git pull --ff-only' &&
-     $aliases[gst] == 'git status -sb' && $aliases[gaa] == 'git add .' &&
-     $aliases[gbr] == 'git branch' && $aliases[gif] == 'git diff' ]] || return 1
+     $aliases[gst] == 'git status -sb' && $aliases[gss] == 'git status -s' &&
+     $aliases[gaa] == 'git add .' && $aliases[gbr] == 'git branch' &&
+     $aliases[gif] == 'git diff' && $aliases[gcl] == 'git clone' &&
+     $aliases[gcp] == 'git cherry-pick' &&
+     $aliases[glg] == 'git log --graph --oneline --decorate' &&
+     $aliases[grb] == 'git rebase' && $aliases[grh] == 'git reset HEAD' &&
+     $aliases[ggpull] == 'git pull origin $(git_current_branch)' &&
+     $aliases[ggpush] == 'git push origin $(git_current_branch)' ]] || return 1
   local old
-  for old in ga gc gss gd grb d pu po l sl; do
+  for old in ga gc gd d pu po l sl; do
     (( ! ${+aliases[$old]} )) || return 1
   done
   [[ $aliases[....] == 'cd ../../..' && $aliases[md] == 'mkdir -p' ]]
@@ -49,13 +55,22 @@ STUB
   local -a saved_path=("$path[@]")
   path=("$work/bin" "$path[@]")
   local shortcut actual expected
-  for shortcut in g gco gfe gps gpl gst gaa gbr gif; do
+  for shortcut in g gco gfe gps gpl gst gss gaa gbr gif gcl gcp glg grb grh; do
     eval "$shortcut" || return 1
     actual=$(<"$GIT_TEST_ARGV")
     expected=${aliases[$shortcut]#git}
     expected=${expected# }
     [[ ${actual//$'\n'/ } == $expected ]] || return 1
   done
+  git_current_branch() { print -r -- main; }
+  eval ggpull || return 1
+  actual=$(<"$GIT_TEST_ARGV")
+  [[ ${actual//$'\n'/ } == 'pull origin main' ]] || return 1
+  eval ggpush || return 1
+  actual=$(<"$GIT_TEST_ARGV")
+  [[ ${actual//$'\n'/ } == 'push origin main' ]] || return 1
+  unfunction git_current_branch
+  source "$root/zshlib/git.zsh"
   path=("$saved_path[@]")
   rm "$work/bin/git"
 }

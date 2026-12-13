@@ -224,7 +224,7 @@ yt() {
 # Only generic hardware properties; no hostname, addresses or serial numbers.
 hardwareinfo() {
   emulate -L zsh
-  local cpu memory
+  local cpu memory threads speed board board_name firmware gpu disks pools field
   case $OSTYPE in
     linux*|cygwin*)
       cpu=$(command awk -F ': *' '/model name|^Processor/{print $2; exit}' /proc/cpuinfo 2>/dev/null) || return 1
@@ -244,5 +244,85 @@ hardwareinfo() {
     *) print -u2 'hardwareinfo: unsupported platform'; return 1 ;;
   esac
   [[ -n $cpu && -n $memory ]] || { print -u2 'hardwareinfo: properties unavailable'; return 1; }
-  print -rl -- "CPU: $cpu" "RAM: $memory GiB"
+  case $OSTYPE in
+    linux*|cygwin*)
+      threads=$(command getconf _NPROCESSORS_ONLN 2>/dev/null) || threads=
+      if (( $+commands[lscpu] )); then
+        speed=$(LC_ALL=C command lscpu 2>/dev/null | command awk -F: '/^CPU max MHz:/{printf "max %.2f GHz", $2/1000; exit}')
+      fi
+      for field in board_vendor board_name bios_version; do
+        [[ -r /sys/class/dmi/id/$field ]] || continue
+        case $field in
+          board_vendor) IFS= read -r board < /sys/class/dmi/id/$field || : ;;
+          board_name) IFS= read -r board_name < /sys/class/dmi/id/$field || : ;;
+          bios_version) IFS= read -r firmware < /sys/class/dmi/id/$field || : ;;
+        esac
+      done
+      board="${board}${board_name:+ ${board_name}}"
+      if (( $+commands[lspci] )); then
+        gpu=$(LC_ALL=C command lspci 2>/dev/null | command awk '/VGA compatible controller:|3D controller:|Display controller:/{sub(/^[^ ]+ [^:]+: */, "");print}')
+      fi
+      if (( $+commands[lsblk] )); then
+        disks=$(LC_ALL=C command lsblk -dn -e 7 -o SIZE,MODEL,ROTA 2>/dev/null |
+          command awk '$NF==0 || $NF==1 {t=($NF==0?"SSD/nonrotating":"HDD"); sub(/[[:space:]][01][[:space:]]*$/, ""); print $0 " [" t "]"}')
+      fi
+      ;;
+    freebsd*)
+      threads=$(command sysctl -n hw.ncpu 2>/dev/null) || threads=
+      speed=$(command sysctl -n hw.clockrate 2>/dev/null | command awk '$1>0{printf "~%.2f GHz", $1/1000}')
+      if (( $+commands[kenv] )); then
+        board=$(command kenv -q smbios.planar.product 2>/dev/null) || board=
+        firmware=$(command kenv -q smbios.bios.version 2>/dev/null) || firmware=
+      fi
+      if (( $+commands[pciconf] )); then
+        gpu=$(LC_ALL=C command pciconf -lv 2>/dev/null | command awk '/^[^[:space:]]/{display=($0 ~ /class=0x03/)} display && /^[[:space:]]+device[[:space:]]*=/ {sub(/^[^=]+=[[:space:]]*/, "");print}')
+      fi
+      if (( $+commands[geom] )); then
+        disks=$(LC_ALL=C command geom disk list 2>/dev/null | command awk '/^Mediasize:/{size=$NF;gsub(/[()]/,"",size)} /^descr:/{sub(/^descr:[[:space:]]*/,""); if(size != "") print size " " $0; size=""}')
+      fi
+      ;;
+    darwin*)
+      threads=$(command sysctl -n hw.ncpu 2>/dev/null) || threads=
+      board=$(command sysctl -n hw.model 2>/dev/null) || board=
+      if (( $+commands[system_profiler] )); then
+        gpu=$(LC_ALL=C command system_profiler SPDisplaysDataType 2>/dev/null | command awk '/Chipset Model:|VRAM \(Total\):/{sub(/^[[:space:]]*/, "");print}')
+      fi
+      if (( $+commands[diskutil] )); then
+        disks=$(LC_ALL=C command diskutil list internal physical 2>/dev/null |
+          command awk '$2=="GUID_partition_scheme" || $2=="FDisk_partition_scheme"{print $(NF-2) " " $(NF-1)}')
+      fi
+      ;;
+  esac
+  [[ $threads == <-> ]] || threads=
+  print -rl -- "CPU: $cpu${threads:+ ($threads threads)}${speed:+, $speed}" "RAM: $memory GiB"
+  [[ -z ${board// /}$firmware ]] || print -r -- "Board: ${board# }${firmware:+ (BIOS $firmware)}"
+  [[ -z $gpu ]] || print -rl -- "GPU:" "$gpu"
+  [[ -z $disks ]] || print -rl -- "Disks:" "$disks"
+  if (( $+commands[zpool] )); then
+    pools=$(LC_ALL=C command zpool list -H -o size,alloc,free,health 2>/dev/null) || pools=
+    [[ -z $pools ]] || print -rl -- "ZFS (size / allocated / free / health):" "$pools"
+  fi
+  return 0
+}
+
+# Keep the final Yazi directory when the file manager exits successfully.
+y() {
+  emulate -L zsh
+  (( $+commands[yazi] )) || { print -u2 'y: yazi is not installed'; return 127; }
+  local tmp cwd
+  local rc=0
+  tmp=$(command mktemp "${TMPDIR:-/tmp}/yazi-cwd.XXXXXX" 2>/dev/null) ||
+    { print -u2 'y: cannot create temporary file'; return 1; }
+  {
+    command yazi "$@" --cwd-file="$tmp" || rc=$?
+    if (( rc == 0 )); then
+      IFS= read -r -d '' cwd < "$tmp" || :
+      if [[ $cwd == /* && $cwd != $PWD && -d $cwd ]]; then
+        builtin cd -- "$cwd" || rc=$?
+      fi
+    fi
+  } always {
+    command rm -f -- "$tmp"
+  }
+  return $rc
 }

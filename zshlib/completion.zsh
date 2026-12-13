@@ -2,6 +2,14 @@
 autoload -Uz compinit
 compinit -i -D
 
+# Keep our completers inside this checkout, including when .zshrc is a symlink.
+_zsh_completion_root=${${(%):-%N}:A:h:h}
+_zsh_completion_helper=$_zsh_completion_root/zshlib/completions/extensions.zsh
+if [[ ${_zsh_completion_helper:A} == $_zsh_completion_root/zshlib/completions/* && -f $_zsh_completion_helper ]]; then
+  source "$_zsh_completion_helper"
+fi
+unset _zsh_completion_root _zsh_completion_helper
+
 zmodload -i zsh/complist
 
 WORDCHARS=''
@@ -14,6 +22,8 @@ setopt always_to_end
 
 bindkey -M menuselect '^o' accept-and-infer-next-history
 zstyle ':completion:*:*:*:*:*' menu select
+zstyle ':completion:*:descriptions' format '%B%d%b'
+zstyle ':completion:*:messages' format '%d'
 
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|=*' 'l:|=* r:|=*'
 

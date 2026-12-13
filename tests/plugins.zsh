@@ -4,10 +4,22 @@ check 'Plugins_RestoredInventory_ExpectedFilesPresent' clean "$zsh_bin" -d -f -c
     [[ -f $TEST_ROOT/zshplugins/$plugin.plugin.zsh ]] || exit 1
   done
 '
-check 'Plugins_DefaultOff_NoRestoredDefinitions' clean "$zsh_bin" -d -f -i -c '
+check 'Plugins_ExplicitEmpty_DisablesDefaultWidgets' clean "$zsh_bin" -d -f -i -c '
+  export TERM=xterm ZSH_PUBLIC_PLUGINS=""
   source "$TEST_ROOT/zshrc"
-  (( ! $+functions[fzf-file-widget] && ! $+functions[battery_pct] )) || exit 1
+  (( ! $+functions[fzf-file-widget] && ! $+widgets[autosuggest-accept] && ! $+functions[battery_pct] )) || exit 1
   (( ${#_zsh_loaded_plugins} == 0 ))
+'
+check 'Plugins_DefaultFzf_RebindsFileAndHistoryWidgets' clean "$zsh_bin" -d -f -i -c '
+  export TERM=xterm PATH="$TEST_WORK/bin:$PATH"
+  print -r -- "#!/bin/sh" "exit 97" > "$TEST_WORK/bin/fzf"
+  chmod +x "$TEST_WORK/bin/fzf"
+  source "$TEST_ROOT/zshrc"
+  [[ $(bindkey -M emacs "^T") == *fzf-file-widget &&
+     $(bindkey -M emacs "^R") == *fzf-history-widget &&
+     $(bindkey -M viins "^T") == *fzf-file-widget &&
+     $(bindkey -M viins "^R") == *fzf-history-widget ]] || exit 1
+  (( ! $+functions[battery_pct] ))
 '
 check 'Plugins_AllSelected_HeadlessCleanLoad' clean "$zsh_bin" -d -f -i -c '
   files=( "$TEST_ROOT"/zshplugins/*.plugin.zsh(N) )
