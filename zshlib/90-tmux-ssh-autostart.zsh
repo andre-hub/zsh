@@ -1,5 +1,8 @@
 # Automatically attach or create a tmux session on interactive TTY SSH logins.
 # Set ZSH_ENABLE_TMUX_AUTOSTART=0 before starting zsh to opt out.
+# Leaving tmux also ends the login. If tmux fails or ends within
+# ZSH_TMUX_SSH_MIN_SECONDS (default 3), keep this shell: a broken tmux
+# configuration must never lock the account out.
 [[ -o interactive && ${TERM:-dumb} != dumb ]] || return 0
 
 _zsh_tmux_ssh_autostart() {
@@ -12,11 +15,14 @@ _zsh_tmux_ssh_autostart() {
   (( $+commands[tmux] )) || return 0
 
   local session=${ZSH_TMUX_SSH_SESSION:-main}
-  if command tmux has-session -t "$session" 2>/dev/null; then
-    exec "${commands[tmux]}" -2 attach-session -t "$session"
-  else
-    exec "${commands[tmux]}" -2 new-session -s "$session"
+  local -a tmux_args=(new-session -s "$session")
+  command tmux has-session -t "$session" 2>/dev/null && tmux_args=(attach-session -t "$session")
+  integer started=$SECONDS tmux_status=0
+  command tmux -2 "${tmux_args[@]}" || tmux_status=$?
+  if (( tmux_status == 0 && SECONDS - started >= ${ZSH_TMUX_SSH_MIN_SECONDS:-3} )); then
+    exit 0
   fi
+  print -u2 'tmux ended immediately or failed; continuing without tmux.'
 }
 
 autoload -Uz add-zsh-hook

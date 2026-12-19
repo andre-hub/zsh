@@ -477,7 +477,7 @@ if [ "$1" = "has-session" ]; then
   [ "${TEST_TMUX_HAS_SESSION:-0}" = "1" ] && exit 0
   exit 1
 fi
-exit 0
+exit "${TEST_TMUX_EXIT:-0}"
 TMUX_STUB
 chmod +x "$work/tmux-stub/tmux"
 check 'TmuxSshAutostart_RespectsSshAndOptOut' clean "$zsh_bin" -d -f -c '
@@ -509,23 +509,27 @@ assert not os.path.exists(calls_file)
 run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "ZSH_ENABLE_TMUX_AUTOSTART": "0"})
 assert os.path.exists(after_marker)
 assert not os.path.exists(calls_file)
-run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22"})
-assert not os.path.exists(after_marker), "autostart did not exec tmux"
+run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "ZSH_TMUX_SSH_MIN_SECONDS": "0"})
+assert not os.path.exists(after_marker), "autostart did not end the login after tmux"
 with open(calls_file) as f:
     calls = f.read().splitlines()
 assert calls == ["has-session -t main", "-2 new-session -s main"], f"calls={calls}"
 os.unlink(calls_file)
-run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "TEST_TMUX_HAS_SESSION": "1"})
-assert not os.path.exists(after_marker), "autostart attach did not exec tmux"
+run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "ZSH_TMUX_SSH_MIN_SECONDS": "0", "TEST_TMUX_HAS_SESSION": "1"})
+assert not os.path.exists(after_marker), "autostart attach did not end the login after tmux"
 with open(calls_file) as f:
     calls = f.read().splitlines()
 assert calls == ["has-session -t main", "-2 attach-session -t main"], f"calls={calls}"
 os.unlink(calls_file)
-run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "TEST_TMUX_HAS_SESSION": "1", "ZSH_TMUX_SSH_SESSION": "acct"})
-assert not os.path.exists(after_marker), "autostart custom attach did not exec tmux"
+run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "ZSH_TMUX_SSH_MIN_SECONDS": "0", "TEST_TMUX_HAS_SESSION": "1", "ZSH_TMUX_SSH_SESSION": "acct"})
+assert not os.path.exists(after_marker), "autostart custom attach did not end the login after tmux"
 with open(calls_file) as f:
     calls = f.read().splitlines()
 assert calls == ["has-session -t acct", "-2 attach-session -t acct"], f"calls={calls}"
+run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22"})
+assert os.path.exists(after_marker), "immediately ending tmux locked the login out"
+run_with_pty({"SSH_CONNECTION": "1.2.3.4 1 5.6.7.8 22", "ZSH_TMUX_SSH_MIN_SECONDS": "0", "TEST_TMUX_EXIT": "1"})
+assert os.path.exists(after_marker), "failing tmux locked the login out"
 '\'' "$TEST_ROOT/zshlib/90-tmux-ssh-autostart.zsh"
 '
 check 'PublicCompletions_ExtensionsLoaded' clean "$zsh_bin" -d -f -i -c '
